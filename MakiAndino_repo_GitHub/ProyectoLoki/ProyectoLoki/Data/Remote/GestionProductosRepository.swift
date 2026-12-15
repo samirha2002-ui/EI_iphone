@@ -25,7 +25,7 @@ struct GestionProductosRepository {
         ])
     }
 
-   
+    // ACTUALIZAR: se envía el idproducto para que el servidor sepa qué fila modificar
     static func actualizarProducto(id: Int, nombre: String, descripcion: String, categoria: String,
                                    precio: Double, stock: Int, foto: String) async throws {
         try await ApiClient.postForm(Endpoint.productoUpdate, params: [
@@ -45,5 +45,4 @@ struct GestionProductosRepository {
             "idproducto": "\(id)"
         ])
     }
-}
 }
