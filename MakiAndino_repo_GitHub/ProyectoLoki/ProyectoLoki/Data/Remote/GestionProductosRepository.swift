@@ -5,6 +5,8 @@
 //  CRUD de productos. El listado (Read) usa TiendaRepository.listProductos().
 //
 
+import Foundation
+
 struct GestionProductosRepository {
     func listProductos() async throws -> [Producto] {
         try await ApiClient.get(Endpoint.productos)
@@ -23,7 +25,7 @@ struct GestionProductosRepository {
         ])
     }
 
-    // ACTUALIZAR: se envía el idproducto para que el servidor sepa qué fila modificar
+   
     static func actualizarProducto(id: Int, nombre: String, descripcion: String, categoria: String,
                                    precio: Double, stock: Int, foto: String) async throws {
         try await ApiClient.postForm(Endpoint.productoUpdate, params: [
@@ -43,4 +45,5 @@ struct GestionProductosRepository {
             "idproducto": "\(id)"
         ])
     }
+}
 }
