@@ -1,0 +1,103 @@
+name: iOS - Compilar y capturas de evidencia
+
+on:
+  workflow_dispatch:      # botón "Run workflow" en la pestaña Actions
+  push:
+    branches: [ main ]
+
+jobs:
+  build-y-capturas:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Seleccionar el Xcode más reciente
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Elegir un iPhone del simulador
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          for rt in sorted(d, reverse=True):
+              if 'iOS' not in rt: continue
+              for dev in d[rt]:
+                  if dev['name'].startswith('iPhone') and 'Pro' in dev['name'] and 'Max' not in dev['name']:
+                      print(dev['udid']); sys.exit()
+          ")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Probar el backend (GET) y guardar la respuesta
+        continue-on-error: true
+        run: |
+          mkdir -p evidencias
+          BASE="https://samirha.alwaysdata.net/pa4"
+          {
+            echo "Fecha: $(date -u)"
+            echo "--- GET $BASE/productos.php"
+            curl -s -o evidencias/api_productos.json -w "HTTP %{http_code}\n" "$BASE/productos.php"
+            echo "--- GET $BASE/productos.php?idproducto=1"
+            curl -s -o evidencias/api_detalle.json -w "HTTP %{http_code}\n" "$BASE/productos.php?idproducto=1"
+          } | tee evidencias/api_resultado.txt
+          head -c 600 evidencias/api_productos.json || true
+
+      - name: Compilar (Debug)
+        run: |
+          mkdir -p evidencias
+          set -o pipefail
+          xcodebuild build \
+            -project MakiAndino_repo_GitHub/ProyectoLoki/ProyectoLoki.xcodeproj \
+            -scheme ProyectoLoki \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee evidencias/build.log | tail -40
+          echo "BUILD OK" > evidencias/resultado_build.txt
+
+      - name: Instalar la app
+        run: |
+          APP=$(find build -name "ProyectoLoki.app" -path "*iphonesimulator*" | head -1)
+          xcrun simctl install "${{ steps.sim.outputs.udid }}" "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" > bundle_id.txt
+          cat bundle_id.txt
+
+      - name: Capturas de cada pantalla
+        run: |
+          UDID=${{ steps.sim.outputs.udid }}
+          BUNDLE=$(cat bundle_id.txt)
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+
+          captura() {   # captura NOMBRE ESPERA_SEG ARGUMENTOS...
+            NOMBRE=$1; ESPERA=$2; shift 2
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BUNDLE" "$@"
+            sleep "$ESPERA"
+            xcrun simctl io "$UDID" screenshot "evidencias/$NOMBRE.png"
+          }
+
+          captura 01_bienvenida        3
+          captura 02_bienvenida_pulso  5
+          captura 03_empezar           6  -ruta empezar
+          captura 04_login             3  -ruta login
+          captura 05_dashboard         4  -ruta dashboard
+          captura 06_carta_categorias  9  -ruta tienda
+          captura 07_productos         10 -ruta productos
+          captura 08_detalle_producto  10 -ruta detalle
+          captura 09_gestion_lista     9  -ruta gestion
+          captura 10_form_insertar     9  -ruta gestion -formulario
+          captura 11_form_actualizar   10 -ruta gestion -editar
+
+      - name: Subir evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-ios
+          path: evidencias/
