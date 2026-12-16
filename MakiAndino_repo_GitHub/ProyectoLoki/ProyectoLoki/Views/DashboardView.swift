@@ -40,9 +40,9 @@ extension MenuItem {
 struct DashboardView: View {
     @Environment(AppRouter.self) private var router
 
-    // SUSTENTACIÓN 3 (Animación pantalla 2 - Dashboard):
-    @State private var cabeceraVisible = false   // zoom de la imagen de cabecera
-    @State private var tarjetasVisibles = false  // entrada escalonada de las tarjetas
+  
+    @State private var cabeceraVisible = false  
+    @State private var tarjetasVisibles = false  
 
     var body: some View {
         let menuItems = MenuItem.dashboardItems
@@ -60,7 +60,7 @@ struct DashboardView: View {
                         .scaledToFill()
                         .frame(maxWidth: .infinity)
                         .frame(height: 300)
-                        // Animación A: la foto empieza ampliada (115%) y se asienta en 100%
+               
                         .scaleEffect(cabeceraVisible ? 1 : 1.15)
                         .clipped()
                 }
@@ -74,23 +74,22 @@ struct DashboardView: View {
             LazyVGrid(columns: columnas,
                       alignment: .center,
                       spacing: 14){
-                // enumerated() da el índice de cada tarjeta para calcular su retraso
+               
                 ForEach(Array(menuItems.enumerated()), id: \.element.id){ indice, item in
                     Button{
                         seleccionarOpcion(for: item)
                     } label: {
                         MenuCardView(item: item)
                     }
-                    // Animación C: al presionar la tarjeta se reduce un poco (ver PressScaleButtonStyle)
+             
                     .buttonStyle(PressScaleButtonStyle())
-                    // Animación B: cada tarjeta sube 50 pt y aparece; delay = indice * 0.15 s
-                    // crea el efecto "una tras otra" (escalonado)
+                  
                     .opacity(tarjetasVisibles ? 1 : 0)
                     .offset(y: tarjetasVisibles ? 0 : 50)
                     .animation(.spring(response: 0.6, dampingFraction: 0.75).delay(Double(indice) * 0.15),
                                value: tarjetasVisibles)
                 }
-            }//LazyVGrid
+            } 
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
@@ -98,11 +97,11 @@ struct DashboardView: View {
         }
         .ignoresSafeArea(edges: .top)
         .onAppear {
-            // Al aparecer la pantalla se cambian los estados y SwiftUI dispara las animaciones
+           
             withAnimation(.easeOut(duration: 1.2)) {
                 cabeceraVisible = true
             }
-            tarjetasVisibles = true   // lo anima el .animation(value:) de cada tarjeta
+            tarjetasVisibles = true   
         }
     }
 
@@ -113,7 +112,7 @@ struct DashboardView: View {
     }
 }
 
-// Animación C: efecto "botón presionado" (escala 95% mientras el dedo está sobre la tarjeta)
+
 struct PressScaleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
