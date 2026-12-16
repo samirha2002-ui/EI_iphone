@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Foundation
 
 extension String {
@@ -14,6 +15,7 @@ extension String {
         let adjustedHTML = self
             .replacingOccurrences(of: "</p>", with: "</p><br>")
             .replacingOccurrences(of: "<ul>", with: "<br><ul>")
+            .replacingOccurrences(of: "<li>", with: "<li>• ")   // viñeta visible en cada elemento de lista
 
         guard let data = adjustedHTML.data(using: .utf8) else {
             return AttributedString(self)
@@ -32,8 +34,18 @@ extension String {
             // 4. Se pasa a AttributedString (el tipo que entiende SwiftUI)
             var attributedString = try AttributedString(nsAttributedString, including: \.uiKit)
 
-            // 5. Se uniformiza fuente (Urbanist) y color con el resto de la app
-            attributedString.font = AppTypography.body
+            // 5. Se uniformiza la fuente (Urbanist) y el color con el resto de la app,
+            //    pero respetando negritas (<b>) y cursivas (<i>) que trae el HTML.
+            //    Primero se guardan los tramos de texto y la fuente original de cada uno...
+            let tramos = attributedString.runs.map { ($0.range, $0.uiKit.font) }
+            for (rango, fuenteOriginal) in tramos {
+                var fuente = AppTypography.body
+                if let rasgos = fuenteOriginal?.fontDescriptor.symbolicTraits {
+                    if rasgos.contains(.traitBold) { fuente = fuente.bold() }
+                    if rasgos.contains(.traitItalic) { fuente = fuente.italic() }
+                }
+                attributedString[rango].font = fuente
+            }
             attributedString.foregroundColor = .primary
 
             return attributedString
