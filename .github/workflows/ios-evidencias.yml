@@ -46,8 +46,43 @@ jobs:
             curl -s -o evidencias/api_productos.json -w "HTTP %{http_code}\n" "$BASE/productos.php"
             echo "--- GET $BASE/productos.php?idproducto=1"
             curl -s -o evidencias/api_detalle.json -w "HTTP %{http_code}\n" "$BASE/productos.php?idproducto=1"
+            echo "--- GET $BASE/productos_listar.php (pagina, limite, orden, busqueda)"
+            curl -s -o evidencias/api_listar.json -w "HTTP %{http_code}\n" "$BASE/productos_listar.php?pagina=1&limite=3&columna_orden=precio&tipo_orden=desc&texto_buscar=maki"
           } | tee evidencias/api_resultado.txt
           head -c 600 evidencias/api_productos.json || true
+
+      - name: Probar CRUD real (inserta, actualiza y elimina un producto temporal)
+        continue-on-error: true
+        run: |
+          mkdir -p evidencias
+          BASE="https://samirha.alwaysdata.net/pa4"
+          OUT=evidencias/api_crud.txt
+          echo "Fecha: $(date -u)" > "$OUT"
+          echo "--- 1) INSERTAR (productosinsert.php)" >> "$OUT"
+          R=$(curl -s -m 120 -X POST -w "\nHTTP %{http_code}" \
+            --data-urlencode "nombre=Producto prueba CI" \
+            --data-urlencode "descripcion=<p><b>Prueba</b> automatica</p>" \
+            --data-urlencode "categoria=Clasicos" \
+            --data-urlencode "precio=10.50" "$BASE/productosinsert.php")
+          echo "$R" >> "$OUT"
+          ID=$(echo "$R" | head -1 | python3 -c "import sys,json; print(json.loads(sys.stdin.read())['id'])" 2>/dev/null || true)
+          if [ -n "$ID" ]; then
+            echo "--- 2) ACTUALIZAR id=$ID (productosupdate.php)" >> "$OUT"
+            curl -s -m 120 -X POST -w "\nHTTP %{http_code}\n" \
+              --data-urlencode "idproducto=$ID" \
+              --data-urlencode "nombre=Producto prueba CI (editado)" \
+              --data-urlencode "descripcion=<p>Editado</p>" \
+              --data-urlencode "categoria=Clasicos" \
+              --data-urlencode "precio=12.00" "$BASE/productosupdate.php" >> "$OUT"
+            echo "--- 3) LEER el producto actualizado (productos.php?idproducto=$ID)" >> "$OUT"
+            curl -s -m 120 -w "\nHTTP %{http_code}\n" "$BASE/productos.php?idproducto=$ID" >> "$OUT"
+            echo "--- 4) ELIMINAR id=$ID (productosdelete.php)" >> "$OUT"
+            curl -s -m 120 -X POST -w "\nHTTP %{http_code}\n" \
+              --data-urlencode "idproducto=$ID" "$BASE/productosdelete.php" >> "$OUT"
+            echo "--- 5) LEER de nuevo: debe volver vacio []" >> "$OUT"
+            curl -s -m 120 -w "\nHTTP %{http_code}\n" "$BASE/productos.php?idproducto=$ID" >> "$OUT"
+          fi
+          cat "$OUT"
 
       - name: Compilar (Debug)
         run: |
@@ -59,7 +94,10 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            | tee evidencias/build.log | tail -40
+            | tee evidencias/build.log | tail -5 \
+            || { echo "=========== ERRORES DE COMPILACION ==========="; \
+                 grep -E "error:" evidencias/build.log | sort -u | head -30; \
+                 exit 1; }
           echo "BUILD OK" > evidencias/resultado_build.txt
 
       - name: Instalar la app
@@ -85,15 +123,15 @@ jobs:
 
           captura 01_bienvenida        3
           captura 02_bienvenida_pulso  5
-          captura 03_empezar           6  -ruta empezar
-          captura 04_login             3  -ruta login
-          captura 05_dashboard         4  -ruta dashboard
-          captura 06_carta_categorias  9  -ruta tienda
-          captura 07_productos         10 -ruta productos
-          captura 08_detalle_producto  10 -ruta detalle
-          captura 09_gestion_lista     9  -ruta gestion
-          captura 10_form_insertar     9  -ruta gestion -formulario
-          captura 11_form_actualizar   10 -ruta gestion -editar
+          captura 03_empezar           10 -ruta empezar
+          captura 04_login             4  -ruta login
+          captura 05_dashboard         10 -ruta dashboard
+          captura 06_carta_categorias  30 -ruta tienda
+          captura 07_productos         30 -ruta productos
+          captura 08_detalle_producto  40 -ruta detalle
+          captura 09_gestion_lista     30 -ruta gestion
+          captura 10_form_insertar     30 -ruta gestion -formulario
+          captura 11_form_actualizar   45 -ruta gestion -editar
 
       - name: Subir evidencias
         if: always()
