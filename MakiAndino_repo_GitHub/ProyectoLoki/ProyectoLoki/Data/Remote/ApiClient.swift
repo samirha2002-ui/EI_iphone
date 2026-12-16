@@ -6,15 +6,25 @@
 import Foundation
 
 enum ApiClient {
-    // GET: descarga el JSON y lo convierte a [T]
+  
     static func get<T: Decodable>(_ recurso: String) async throws -> [T] {
         guard let url = URL(string: AppConfig.API_URL + recurso) else { throw URLError(.badURL) }
-        let (data, _) = try await URLSession.shared.data(from: url)
-        return try JSONDecoder().decode([T].self, from: data)
+        var ultimoError: Error = URLError(.unknown)
+        for intento in 1...3 {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                return try JSONDecoder().decode([T].self, from: data)
+            } catch {
+                // Si la pantalla se cerró (tarea cancelada) no se reintenta
+                if Task.isCancelled { throw error }
+                ultimoError = error
+                if intento < 3 { try? await Task.sleep(for: .seconds(2)) }
+            }
+        }
+        throw ultimoError
     }
 
-    // Caracteres que NO se codifican en un valor de formulario.
-    // (urlQueryAllowed deja pasar "&", "+" y "=", que romperían textos HTML.)
+  
     private static let permitidos = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
 
     // POST con parámetros tipo formulario (insertar, actualizar, eliminar)
@@ -29,7 +39,6 @@ enum ApiClient {
         }.joined(separator: "&").data(using: .utf8)
 
         let (_, response) = try await URLSession.shared.data(for: request)
-        // Si el servidor responde con error (404, 500...) se informa al ViewModel
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)
         }
