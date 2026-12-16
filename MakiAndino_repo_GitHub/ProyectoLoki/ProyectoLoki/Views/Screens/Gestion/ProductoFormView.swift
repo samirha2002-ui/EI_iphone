@@ -2,26 +2,22 @@
 //  ProductoFormView.swift
 //  ProyectoLoki (Maki Andino)
 //
-//  Un solo formulario para INSERTAR (producto == nil) y ACTUALIZAR (producto != nil).
-//
 
 import SwiftUI
 
 struct ProductoFormView: View {
     @Environment(\.dismiss) private var dismiss
     let viewModel: GestionProductosViewModel
-    let producto: Producto?          // nil = insertar, con valor = actualizar
-
-    // Campos del formulario (se escriben como texto y se convierten al guardar)
+    let producto: Producto?          
+   
     @State private var nombre: String
     @State private var categoria: String
     @State private var precio: String
     @State private var descripcion: String
-    @State private var listoParaGuardar: Bool   // en actualizar, true cuando ya se leyó el detalle del backend
+    @State private var listoParaGuardar: Bool   
     @State private var errorLocal: String?
 
-    // SUSTENTACIÓN 2 (Actualizar, paso 3a): si llega un producto, los campos se inicializan
-    // con los datos que trae la lista (leída del backend)
+    
     init(viewModel: GestionProductosViewModel, producto: Producto?) {
         self.viewModel = viewModel
         self.producto = producto
@@ -38,9 +34,9 @@ struct ProductoFormView: View {
         NavigationStack {
             Form {
                 Section("Datos del producto") {
-                    // Campo 1: ID autonumérico (solo lectura; lo genera la base de datos)
+                  
                     LabeledContent("ID", value: producto.map { "#\($0.id)" } ?? "Autonumérico")
-                    // Campos 2 a 4
+                    
                     TextField("Nombre", text: $nombre)
                     TextField("Categoría (Clásicos, Calientes, Especiales)", text: $categoria)
                     TextField("Precio", text: $precio).keyboardType(.decimalPad)
@@ -78,9 +74,7 @@ struct ProductoFormView: View {
         }
     }
 
-    // SUSTENTACIÓN 2 (Actualizar, paso 3b): al abrir el formulario se LEE de nuevo el producto
-    // desde el backend (productos.php?idproducto=N) para traer la descripción HTML completa
-    // y mostrar en pantalla los datos reales antes de modificarlos.
+   
     private func cargarDetalle() async {
         guard let producto, !listoParaGuardar else { return }
         do {
@@ -99,26 +93,25 @@ struct ProductoFormView: View {
         }
     }
 
-    // SUSTENTACIÓN 2 (Actualizar, paso 4): valida los campos y, según el modo,
-    // llama a insertProducto o a updateProducto del ViewModel (que hace el POST al servidor)
+
     private func guardar() async {
-        // El texto del precio se convierte a número; si no es válido se avisa y no se envía nada
+
         guard let precioValor = Double(precio.replacingOccurrences(of: ",", with: ".")) else {
             errorLocal = "Ingresa un precio válido"
             return
         }
         let ok: Bool
         if let producto {
-            // ACTUALIZAR: se envía el id original + los valores editados
+          
             ok = await viewModel.updateProducto(id: producto.id, nombre: nombre, descripcion: descripcion,
                 categoria: categoria, precio: precioValor)
         } else {
-            // INSERTAR: sin id, la BD lo genera (autonumérico)
+      
             ok = await viewModel.insertProducto(nombre: nombre, descripcion: descripcion,
                 categoria: categoria, precio: precioValor)
         }
         if ok {
-            dismiss()      // cierra el formulario; la lista ya se recargó con los cambios
+            dismiss()      
         } else {
             errorLocal = viewModel.errorMessage ?? "Ocurrió un error"
         }
